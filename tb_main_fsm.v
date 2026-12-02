@@ -323,6 +323,617 @@ end
 @(negedge clk); 
 timeout = 1'b0;
 
+//--------------------------------------------------------------------------------------//
+//three photo tests
+// The last test left us in REFUND with timeout high.
+// Turn it off first.
+@(negedge clk);
+timeout = 1'b0;
+
+// Pulse timeout while in REFUND to return to SELECT_PKG.
+@(negedge clk);
+timeout = 1'b1;
+@(posedge clk);
+#1;
+if (state !== 4'b0000) begin
+    $display("FAIL: REFUND timeout did not return to SELECT_PKG");
+    $finish;
+end else begin
+    $display("PASS: REFUND timeout returned to SELECT_PKG");
+end
+
+// Turn timeout off.
+@(negedge clk);
+timeout = 1'b0;
+
+// Choose the three-photo package with Right.
+@(negedge clk);
+btns[2] = 1'b1;
+@(negedge clk);
+btns[2] = 1'b0;
+#1;
+if (package_sel !== 1'b1) begin
+    $display("FAIL: Right did not choose the three-photo package");
+    $finish;
+end
+
+// Center: SELECT_PKG -> SELECT_FILTER.
+@(negedge clk);
+btns[3] = 1'b1;
+@(negedge clk);
+btns[3] = 1'b0;
+@(posedge clk);
+#1;
+if (state !== 4'b0001) begin
+    $display("FAIL: did not enter SELECT_FILTER");
+    $finish;
+end
+
+// Center: SELECT_FILTER -> PAYMENT.
+@(negedge clk);
+btns[3] = 1'b1;
+@(negedge clk);
+btns[3] = 1'b0;
+@(posedge clk);
+#1;
+if (state !== 4'b0010) begin
+    $display("FAIL: did not enter PAYMENT");
+    $finish;
+end
+
+// enough=1 means Center in PAYMENT should enter COUNTDOWN.
+@(negedge clk);
+enough = 1'b1;
+btns[3] = 1'b1;
+@(posedge clk);
+#1;
+if (state !== 4'b0101) begin
+    $display("FAIL: enough payment did not enter COUNTDOWN");
+    $finish;
+end else begin
+    $display("PASS: enough payment entered COUNTDOWN");
+end
+
+// Release Center.
+@(negedge clk);
+btns[3] = 1'b0;
+
+// Photo 1: COUNTDOWN timeout -> CAPTURE.
+@(negedge clk);
+timeout = 1'b1;
+@(posedge clk);
+#1;
+if (state !== 4'b0110) begin
+    $display("FAIL: COUNTDOWN did not enter CAPTURE");
+    $finish;
+end
+@(negedge clk);
+timeout = 1'b0;
+
+// Photo 1 capture: should advance to photo 2 and return to COUNTDOWN.
+@(negedge clk);
+timeout = 1'b1;
+@(posedge clk);
+#1;
+if (state !== 4'b0101 || photo_num !== 2'd2) begin
+    $display("FAIL: first capture did not advance to photo 2");
+    $finish;
+end
+@(negedge clk);
+timeout = 1'b0;
+
+// Photo 2: COUNTDOWN timeout -> CAPTURE.
+@(negedge clk);
+timeout = 1'b1;
+@(posedge clk);
+#1;
+if (state !== 4'b0110) begin
+    $display("FAIL: second COUNTDOWN did not enter CAPTURE");
+    $finish;
+end
+@(negedge clk);
+timeout = 1'b0;
+
+// Photo 2 capture: should advance to photo 3 and return to COUNTDOWN.
+@(negedge clk);
+timeout = 1'b1;
+@(posedge clk);
+#1;
+if (state !== 4'b0101 || photo_num !== 2'd3) begin
+    $display("FAIL: second capture did not advance to photo 3");
+    $finish;
+end
+@(negedge clk);
+timeout = 1'b0;
+
+// Photo 3: COUNTDOWN timeout -> CAPTURE.
+@(negedge clk);
+timeout = 1'b1;
+@(posedge clk);
+#1;
+if (state !== 4'b0110) begin
+    $display("FAIL: third COUNTDOWN did not enter CAPTURE");
+    $finish;
+end
+@(negedge clk);
+timeout = 1'b0;
+
+// Photo 3 is the last one, so capture should lead to REVIEW.
+@(negedge clk);
+timeout = 1'b1;
+@(posedge clk);
+#1;
+if (state !== 4'b0111 || photo_num !== 2'd3) begin
+    $display("FAIL: last capture did not enter REVIEW");
+    $finish;
+end else begin
+    $display("PASS: three photos advanced to REVIEW");
+end
+@(negedge clk);
+timeout = 1'b0;
+
+///-------------------------------------//
+
+// In REVIEW, Center accepts the photos and moves to PRINT.
+@(negedge clk);
+btns[3] = 1'b1; // press Center
+
+@(posedge clk);
+#1;
+if (state !== 4'b1001) begin
+    $display("FAIL: Center did not move from REVIEW to PRINT");
+    $finish;
+end else begin
+    $display("PASS: Center moved from REVIEW to PRINT");
+end
+
+// Release Center.
+@(negedge clk);
+btns[3] = 1'b0;
+
+//-----------------------------------------------------------------------------//
+
+// has_change starts at 0, so timeout in PRINT should go to DONE.
+@(negedge clk);
+timeout = 1'b1;
+
+@(posedge clk);
+#1;
+if (state !== 4'b1011) begin
+    $display("fail: print did not move to done when there was no change");
+    $finish;
+end else begin
+    $display("pass! print moved to done with no change");
+end
+
+// Release this timeout pulse.
+@(negedge clk);
+timeout = 1'b0;
+
+// In DONE, timeout should assert clear and return to SELECT_PKG.
+@(negedge clk);
+timeout = 1'b1;
+
+#1; // Check clear while the FSM is still in DONE.
+if (clear !== 1'b1) begin
+    $display("fail: clear did not assert in done during timeout");
+    $finish;
+end
+
+@(posedge clk);
+#1;
+if (state !== 4'b0000 ||
+    package_sel !== 1'b0 ||
+    filter_sel !== 1'b0 ||
+    photo_num !== 2'd1 ||
+    retake_used !== 1'b0) begin
+    $display("failed: DONE timeout did not return to SELECT_PKG and clear the session");
+    $finish;
+end else begin
+    $display("pass! DONE timeout returned to SELECT_PKG and cleared the session");
+end
+
+// Release timeout.
+@(negedge clk);
+timeout = 1'b0;
+
+//---------------------------------------------------------------------------------------------//
+//center moving from slt pkg to slt fltr
+
+@(negedge clk);
+btns[3] = 1'b1; // press Center
+@(posedge clk);
+#1;
+
+if (state !== 4'b0001) begin /// if state is not equal to select filter 
+    $display("failed: did not enter select filter");
+    $finish;
+end
+
+@(negedge clk);
+btns[3] = 1'b0; // release Center
+
+// select filter should then move to payment
+@(negedge clk);
+btns[3] = 1'b1; // press Center
+@(posedge clk);
+#1;
+if (state !== 4'b0010) begin //if center does not enter payment
+    $display("failed: did not enter payment");
+    $finish;
+end
+@(negedge clk);
+btns[3] = 1'b0; // release Center
+
+// Set enough=0. Center in PAYMENT should move to insufficient.
+@(negedge clk);
+enough = 1'b0;
+btns[3] = 1'b1; // press Center
+@(posedge clk);
+#1;
+if (state !== 4'b0011) begin //state does not equal insufficient
+    $display("failed: did not enter insufficient");
+    $finish;
+end else begin
+    $display("passed! Center moved to insufficient");
+end
+@(negedge clk);
+btns[3] = 1'b0; // release Center
+
+// Timeout in insufficient should move to refund.
+@(negedge clk);
+timeout = 1'b1;
+@(posedge clk);
+#1;
+if (state !== 4'b0100 || refund !== 1'b1) begin
+    $display("failed: insufficient timeout did not enter refund");
+    $finish;
+end else begin
+    $display("passed! insufficient timeout entered refund");
+end
+@(negedge clk);
+timeout = 1'b0; // release timeout
+
+//----------------------------------------------------------------------------------------//
+//look over this//
+//----------------------------------------------------------------------------------------//
+// We are in REFUND. Timeout returns the FSM to SELECT_PKG
+// and clears the previous session.
+@(negedge clk);
+timeout = 1'b1;
+@(posedge clk);
+#1;
+if (state !== 4'b0000 || package_sel !== 1'b0) begin
+    $display("FAIL: REFUND timeout did not return to SELECT_PKG and clear package");
+    $finish;
+end
+@(negedge clk);
+timeout = 1'b0;
+
+// The default package is the one-photo package.
+// Center moves SELECT_PKG to SELECT_FILTER.
+@(negedge clk);
+btns[3] = 1'b1;
+@(posedge clk);
+#1;
+if (state !== 4'b0001) begin
+    $display("FAIL: did not enter SELECT_FILTER");
+    $finish;
+end
+@(negedge clk);
+btns[3] = 1'b0;
+
+// Center moves SELECT_FILTER to PAYMENT.
+@(negedge clk);
+btns[3] = 1'b1;
+@(posedge clk);
+#1;
+if (state !== 4'b0010) begin
+    $display("FAIL: did not enter PAYMENT");
+    $finish;
+end
+@(negedge clk);
+btns[3] = 1'b0;
+
+// With enough=1, Center moves PAYMENT to COUNTDOWN.
+@(negedge clk);
+enough = 1'b1;
+btns[3] = 1'b1;
+@(posedge clk);
+#1;
+if (state !== 4'b0101) begin
+    $display("FAIL: enough payment did not enter COUNTDOWN");
+    $finish;
+end
+@(negedge clk);
+btns[3] = 1'b0;
+
+// Timeout moves COUNTDOWN to CAPTURE.
+@(negedge clk);
+timeout = 1'b1;
+@(posedge clk);
+#1;
+if (state !== 4'b0110) begin
+    $display("FAIL: COUNTDOWN did not enter CAPTURE");
+    $finish;
+end
+@(negedge clk);
+timeout = 1'b0;
+
+// This is the only photo. Its capture should go directly to REVIEW.
+@(negedge clk);
+timeout = 1'b1;
+@(posedge clk);
+#1;
+if (state !== 4'b0111 || photo_num !== 2'd1) begin
+    $display("FAIL: one-photo capture did not enter REVIEW with photo_num 1");
+    $finish;
+end else begin
+    $display("PASS: one-photo capture entered REVIEW");
+end
+@(negedge clk);
+timeout = 1'b0;
+
+//----------------------------------------------------------------------------------------------------------//
+//timeout should  move the FSM to PRINT.
+@(negedge clk);
+timeout = 1'b1;
+
+@(posedge clk);
+#1;
+if (state !== 4'b1001) begin
+    $display("failed: review timeout did not enter prin");
+    $finish;
+end else begin
+    $display("passed: reviwe timeout entered print");
+end
+
+// Release timeout.
+@(negedge clk);
+timeout = 1'b0;
+
+//----------------------------------------------------------------------------------------------------------//
+// The REVIEW-timeout test left us in PRINT.
+// With has_change=0, timeout in PRINT should move to DONE.
+@(negedge clk);
+has_change = 1'b0;
+timeout = 1'b1;
+@(posedge clk);
+#1;
+if (state !== 4'b1011) begin
+    $display("FAIL: PRINT did not move to DONE");
+    $finish;
+end
+@(negedge clk);
+timeout = 1'b0;
+
+// Timeout in DONE returns to SELECT_PKG and clears the session.
+@(negedge clk);
+timeout = 1'b1;
+@(posedge clk);
+#1;
+if (state !== 4'b0000) begin
+    $display("FAIL: DONE did not return to SELECT_PKG");
+    $finish;
+end
+@(negedge clk);
+timeout = 1'b0;
+
+// Select the three-photo package.
+@(negedge clk);
+btns[2] = 1'b1; // press Right
+@(posedge clk);
+#1;
+if (package_sel !== 1'b1) begin
+    $display("FAIL: did not select the three-photo package");
+    $finish;
+end
+@(negedge clk);
+btns[2] = 1'b0; // release Right
+
+// Center: SELECT_PKG -> SELECT_FILTER.
+@(negedge clk);
+btns[3] = 1'b1;
+@(posedge clk);
+#1;
+if (state !== 4'b0001) begin
+    $display("FAIL: did not enter SELECT_FILTER");
+    $finish;
+end
+@(negedge clk);
+btns[3] = 1'b0;
+
+// Center: SELECT_FILTER -> PAYMENT.
+@(negedge clk);
+btns[3] = 1'b1;
+@(posedge clk);
+#1;
+if (state !== 4'b0010) begin
+    $display("FAIL: did not enter PAYMENT");
+    $finish;
+end
+@(negedge clk);
+btns[3] = 1'b0;
+
+// enough=1: Center moves PAYMENT -> COUNTDOWN.
+@(negedge clk);
+enough = 1'b1;
+btns[3] = 1'b1;
+@(posedge clk);
+#1;
+if (state !== 4'b0101) begin
+    $display("FAIL: enough payment did not enter COUNTDOWN");
+    $finish;
+end
+@(negedge clk);
+btns[3] = 1'b0;
+
+// Photo 1: COUNTDOWN -> CAPTURE.
+@(negedge clk);
+timeout = 1'b1;
+@(posedge clk);
+#1;
+if (state !== 4'b0110) begin
+    $display("FAIL: COUNTDOWN did not enter CAPTURE");
+    $finish;
+end
+@(negedge clk);
+timeout = 1'b0;
+
+// Photo 1 capture: advance to photo 2 and COUNTDOWN.
+@(negedge clk);
+timeout = 1'b1;
+@(posedge clk);
+#1;
+if (state !== 4'b0101 || photo_num !== 2'd2) begin
+    $display("FAIL: photo 1 did not advance to photo 2");
+    $finish;
+end
+@(negedge clk);
+timeout = 1'b0;
+
+// Photo 2: COUNTDOWN -> CAPTURE.
+@(negedge clk);
+timeout = 1'b1;
+@(posedge clk);
+#1;
+if (state !== 4'b0110) begin
+    $display("FAIL: photo 2 COUNTDOWN did not enter CAPTURE");
+    $finish;
+end
+@(negedge clk);
+timeout = 1'b0;
+
+// Photo 2 capture: advance to photo 3 and COUNTDOWN.
+@(negedge clk);
+timeout = 1'b1;
+@(posedge clk);
+#1;
+if (state !== 4'b0101 || photo_num !== 2'd3) begin
+    $display("FAIL: photo 2 did not advance to photo 3");
+    $finish;
+end
+@(negedge clk);
+timeout = 1'b0;
+
+// Photo 3: COUNTDOWN -> CAPTURE.
+@(negedge clk);
+timeout = 1'b1;
+@(posedge clk);
+#1;
+if (state !== 4'b0110) begin
+    $display("FAIL: photo 3 COUNTDOWN did not enter CAPTURE");
+    $finish;
+end
+@(negedge clk);
+timeout = 1'b0;
+
+// Photo 3 is the last photo, so capture should lead to REVIEW.
+@(negedge clk);
+timeout = 1'b1;
+@(posedge clk);
+#1;
+if (state !== 4'b0111 || photo_num !== 2'd3) begin
+    $display("FAIL: last photo did not enter REVIEW");
+    $finish;
+end
+@(negedge clk);
+timeout = 1'b0;
+
+// In REVIEW, choose photo 2 with sw_photo=01 and press Left to retake.
+@(negedge clk);
+sw_photo = 2'b01;
+btns[1] = 1'b1; // press Left
+@(posedge clk);
+#1;
+if (state !== 4'b1000 || retake_used !== 1'b1 ||
+    photo_num !== 2'd2) begin
+    $display("FAIL: retake did not enter RECAPTURE for photo 2");
+    $finish;
+end else begin
+    $display("PASS: retake entered RECAPTURE for photo 2");
+end
+@(negedge clk);
+btns[1] = 1'b0; // release Left
+
+// Timeout: RECAPTURE -> COUNTDOWN.
+@(negedge clk);
+timeout = 1'b1;
+@(posedge clk);
+#1;
+if (state !== 4'b0101) begin
+    $display("FAIL: RECAPTURE did not return to COUNTDOWN");
+    $finish;
+end
+@(negedge clk);
+timeout = 1'b0;
+
+// Timeout: COUNTDOWN -> CAPTURE for the retake.
+@(negedge clk);
+timeout = 1'b1;
+@(posedge clk);
+#1;
+if (state !== 4'b0110) begin
+    $display("FAIL: retake COUNTDOWN did not enter CAPTURE");
+    $finish;
+end
+@(negedge clk);
+timeout = 1'b0;
+
+// Timeout: retake capture should go to PRINT.
+@(negedge clk);
+timeout = 1'b1;
+@(posedge clk);
+#1;
+if (state !== 4'b1001) begin
+    $display("FAIL: retake capture did not enter PRINT");
+    $finish;
+end else begin
+    $display("PASS: retake capture entered PRINT");
+end
+@(negedge clk);
+timeout = 1'b0;
+
+//------------------------------------------------------------------------------------------------------------------------------------//
+
+// Set has_change to 1 to test the change-due route.
+@(negedge clk);
+has_change = 1'b1;
+
+// Timeout in PRINT should move to CHANGE.
+timeout = 1'b1;
+@(posedge clk);
+#1;
+if (state !== 4'b1010) begin
+    $display("FAIL: PRINT did not move to CHANGE");
+    $finish;
+end else begin
+    $display("PASS: PRINT moved to CHANGE");
+end
+
+// Release timeout before testing the next state.
+@(negedge clk);
+timeout = 1'b0;
+
+// Timeout in CHANGE should move to DONE.
+@(negedge clk);
+timeout = 1'b1;
+@(posedge clk);
+#1;
+if (state !== 4'b1011) begin
+    $display("FAIL: CHANGE did not move to DONE");
+    $finish;
+end else begin
+    $display("PASS: CHANGE moved to DONE");
+end
+
+// Release timeout.
+@(negedge clk);
+timeout = 1'b0;
+
+//------------------------------------------------------------------------------------------//
+
+
 //this is the last finish, all the code needs to go before this
 $finish;
 end
